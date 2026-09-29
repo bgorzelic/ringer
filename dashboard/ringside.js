@@ -15,6 +15,18 @@
         })[c],
     );
   const num = (value) => (Number.isFinite(Number(value)) ? Number(value) : 0);
+  // num() answers "how many", so it floors to 0. recorded() answers "did anyone
+  // write this down", so it stays null when nobody did. A count nobody took is
+  // not a count of zero, and showing it as 0 invents evidence.
+  const recorded = (value) => {
+    if (value == null || value === "") return null;
+    const n = Number(value);
+    return Number.isFinite(n) ? n : null;
+  };
+  const tokens = (value) => {
+    const n = recorded(value);
+    return n == null ? "—" : Math.round(n).toLocaleString();
+  };
   const storage = (key, value) => {
     try {
       if (value === undefined) return localStorage.getItem(key);
@@ -626,7 +638,7 @@
       sorted
         .map(
           (r) =>
-            `<tr><td>${modelName(r)}</td><td>${esc(r.lab || "Unknown")}</td><td>${esc(r.harness || r.engine || "Unknown")}</td><td>${esc(r.access || "Unknown")}</td><td>${r.misrouted || r.unattributed ? "Not ranked" : esc(r.tier || "Unranked")}</td><td>${num(r.tasks)}</td><td>${Math.round(num(r.first_try_pass_rate) * 100)}%</td><td>${Math.round(num(r.pass_rate) * 100)}%</td><td>${r.median_tokens == null ? "—" : num(r.median_tokens).toLocaleString()}</td><td>${speed(r)}</td><td>${esc(age(r.last_seen))}</td><td class="judgment-notes">${esc(r.latest_note || (r.notes || []).join("\n"))}</td></tr>`,
+            `<tr><td>${modelName(r)}</td><td>${esc(r.lab || "Unknown")}</td><td>${esc(r.harness || r.engine || "Unknown")}</td><td>${esc(r.access || "Unknown")}</td><td>${r.misrouted || r.unattributed ? "Not ranked" : esc(r.tier || "Unranked")}</td><td>${num(r.tasks)}</td><td>${Math.round(num(r.first_try_pass_rate) * 100)}%</td><td>${Math.round(num(r.pass_rate) * 100)}%</td><td>${tokens(r.median_tokens)}</td><td>${speed(r)}</td><td>${esc(age(r.last_seen))}</td><td class="judgment-notes">${esc(r.latest_note || (r.notes || []).join("\n"))}</td></tr>`,
         )
         .join(""),
     );
