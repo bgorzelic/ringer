@@ -319,3 +319,35 @@ checks and raw logs support — no vibes, no worker self-reports.
 ## Process lessons (2026-07-28, PR #82 review)
 - **Ideas worth keeping from a rejected PR.** PR #82's pre-call gateway was dropped (needs your own API key, so it converts flat-rate OAuth plans into metered API billing; incompatible with Claude Code; and it saves tokens by stripping the tool list, which is the thing that makes the CLI worth using). One idea inside it is worth remembering if the problem ever comes back: an *explicitly blessed* answer cache — key a reviewed answer to the exact request plus the exact selected source packet, and replay it with zero upstream calls, never auto-accepting a model answer. It only fires on byte-identical repeats, which is why it didn't justify 2,000 lines here.
 - **Doc-stated support floors need a CI job or they are fiction.** README promised Python 3.11+ while CI only ever ran 3.12; a 3.12-only f-string reached review with a fully green suite. Either test the floor or move it.
+
+## 2026-10-01 — groundtrace quality round (code-review ×3, persona-review ×5, code-fix ×3)
+
+- codex (GPT-5.6): code-review 1/1 first-try (596-word report, 4 findings, all confirmed by the
+  orchestrator; reproduced the targeting idempotency bug in an isolated workspace). code-fix 3/3
+  first-try. Sandbox blocked loopback socket binds, so its in-worktree full-suite runs showed
+  ~72 setup errors — environment, not model; the orchestrator re-ran the gate.
+- grok-4.6: failed both attempts with API 426 "CLI version outdated" — environmental. `grok update`
+  (1.0.5 → 1.0.46) fixed it; the one-task retry then passed first-try with 4 findings, 3 of them
+  independently confirming the other reviewers and one new real bug (dismissed memory re-proposal).
+  Check the CLI version before assigning grok.
+- openrouter/deepseek/deepseek-v4-flash (exploration slot, ~$0.002/task): attempt 1 wrote a report
+  that mixed findings with a "checked and sound" section, violating the either/or output contract;
+  the retry's failure output let it self-correct to the exact contract. Findings quality was high:
+  independently confirmed the chat-completion side effect and found a real regex bug
+  (`\b` boundaries vs `.NET`/`C#` titles) nobody else caught. Good exploration result.
+- openrouter/z-ai/glm-5.2: persona-review 5/5 first-try against a written walkthrough with a
+  strict output checker (sections, five graded criteria, S1–S7 citation requirement). ~200 words
+  of reaction each; the panel converged (daily loop MIXED 5/5).
+
+## 2026-10-01 — groundtrace tools swarm (code-feature ×4, docs ×1, worktrees)
+
+- codex: 4/4 first-try on disjoint feature work (console UI, source pack, vendored-QR CLI,
+  settings backend) against tight output contracts with scoped verify commands. Specs that name
+  exact routes, fixtures and the test command to run are what made first-try work.
+- openrouter/deepseek/deepseek-v4-flash (docs): the WORKER was fine — the orchestrator's check
+  was wrong: `-t .` discovery on a tests/ dir with no __init__.py fails (the Makefile omits -t).
+  Check authorship error, not a model error; the guide passed --docs both attempts. Lesson: copy
+  test invocations from the Makefile verbatim.
+- Disjoint file ownership across 5 concurrent worktrees produced zero conflicts; the two files a
+  second parallel human session was editing (export.py, origin.py) stayed out of every patch by
+  construction.
