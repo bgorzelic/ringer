@@ -2187,6 +2187,11 @@ class TaskRuntime:
     last_check_returncode: int | None = None
     last_check_timed_out: bool = False
     last_check_output: str = ""
+    # Per-attempt check results. `last_check_*` is overwritten every attempt, so a
+    # task that passed on attempt 2 kept only the passing output and lost every
+    # trace of WHY attempt 1 failed. That evidence is what turns a retry into a
+    # spec fix, so it is kept rather than replaced.
+    check_history: list[dict[str, Any]] = field(default_factory=list)
     # Why task setup failed before any worker could spawn (e.g. a stale
     # worktree from a previous failed run). Without this an ERROR verdict at
     # 0.0s carries no diagnostics anywhere the operator looks.
@@ -2360,6 +2365,22 @@ class StateWriter:
             self._write_library_live_safe(state)
         return state
 
+    def wall_elapsed_s(self, now: float) -> float:
+        """Wall-clock run time: first worker start to last worker end (or now while live).
+
+        Tasks run in parallel and in waves, so neither the longest task nor the sum of
+        tasks is the run's duration.
+        """
+        starts = [r.started_at_monotonic for r in self.runtimes if r.started_at_monotonic is not None]
+        if not starts:
+            return 0.0
+        ends = [
+            r.ended_at_monotonic if r.ended_at_monotonic is not None else now
+            for r in self.runtimes
+            if r.started_at_monotonic is not None
+        ]
+        return max(0.0, max(ends) - min(starts))
+
     def snapshot(self) -> dict[str, Any]:
         now = time.monotonic()
         children, commands = ProcessTree.read()
@@ -2395,6 +2416,7 @@ class StateWriter:
                     "check_returncode": runtime.last_check_returncode,
                     "check_timed_out": runtime.last_check_timed_out,
                     "check_output_tail": shorten(runtime.last_check_output, 4000),
+                    "check_history": list(runtime.check_history),
                     "setup_error": runtime.setup_error,
                     "timeout_s": runtime.task.timeout_s,
                     "max_attempts": runtime.task.max_attempts,
@@ -2445,7 +2467,7 @@ class StateWriter:
                 "finished": self.finished,
                 "summary": self.summary if self.finished else None,
                 "started_at": self.started_at.isoformat(),
-                "elapsed_s": max((float(item["elapsed_s"]) for item in tasks), default=0.0),
+                "elapsed_s": round(self.wall_elapsed_s(now), 1),
                 "tasks": tasks,
                 "totals": totals,
                 "pass": totals["pass"],
@@ -9048,6 +9070,14 @@ class RingerRunner:
                     runtime.last_check_returncode = verify.check_returncode
                     runtime.last_check_timed_out = verify.check_timed_out
                     runtime.last_check_output = verify.raw_output_excerpt
+                    runtime.check_history.append(
+                        {
+                            "attempt": len(runtime.check_history) + 1,
+                            "returncode": verify.check_returncode,
+                            "timed_out": verify.check_timed_out,
+                            "output_tail": shorten(verify.raw_output_excerpt, 4000),
+                        }
+                    )
                 duration_ms = int((time.monotonic() - attempt_started) * 1000)
                 self._log_attempt(runtime, current_spec, retrying, worker, verify, verdict, duration_ms)
                 if verdict == "PASS":

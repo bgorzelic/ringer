@@ -9,6 +9,17 @@ class MockSpecError(ValueError):
     pass
 
 
+# Ringer retries a failed task by appending "Previous attempt failed: <log tail>. Fix it."
+# to the original spec. That log quotes the earlier command, MOCK_FILE blocks included,
+# with shell quoting that breaks their MOCK_END lines. Only the task's own spec counts.
+RETRY_MARKER = "Previous attempt failed:"
+
+
+def task_spec(spec: str) -> str:
+    index = spec.find(RETRY_MARKER)
+    return spec[:index].rstrip() if index >= 0 else spec
+
+
 def has_fail_directive(spec: str) -> bool:
     return any(line.strip() == "MOCK_FAIL" for line in spec.splitlines())
 
@@ -72,7 +83,7 @@ def main(argv: list[str]) -> int:
         print("mock-worker: missing spec argument", file=sys.stderr)
         return 2
 
-    spec = argv[-1]
+    spec = task_spec(argv[-1])
     if has_fail_directive(spec):
         print("mock-worker: simulated failure")
         return 1
