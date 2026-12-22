@@ -343,6 +343,77 @@ class RingerCliTests(unittest.TestCase):
         self.assertEqual(state["summary"]["fail"], 1)
         self.assertEqual(state["tasks"][0]["status"], "fail")
 
+    def _start_sleeping_run(self, name: str, *, ignore_hup: bool = False) -> tuple[subprocess.Popen, int]:
+        manifest = self.write_manifest(
+            name,
+            self.manifest(
+                name,
+                {
+                    "key": "term",
+                    "engine": "sleep_then_write",
+                    "spec": "Sleep until terminated.",
+                    "expect_files": ["out.txt"],
+                    "timeout_s": 30,
+                    "check": 'test "$(cat out.txt 2>/dev/null)" = done',
+                },
+            ),
+        )
+        env = os.environ.copy()
+        env["PYTHONDONTWRITEBYTECODE"] = "1"
+        env["RINGER_NO_SELF_UPDATE"] = "1"
+        proc = subprocess.Popen(
+            [sys.executable, "-B", str(RINGER_PATH), "--config", str(self.config_path),
+             "run", str(manifest), "--no-dashboard", "--identity", "test-runner"],
+            cwd=ROOT, env=env, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+            # What `nohup` does: the child inherits SIGHUP as ignored.
+            preexec_fn=(lambda: signal.signal(signal.SIGHUP, signal.SIG_IGN)) if ignore_hup else None,
+        )
+        worker_pid_path = self.root / f"work-{name}" / "term" / "worker.pid"
+        deadline = time.time() + 10
+        while time.time() < deadline and not worker_pid_path.exists():
+            time.sleep(0.05)
+        if not worker_pid_path.exists():
+            proc.kill()
+            self.fail("worker never started: " + proc.communicate(timeout=10)[0])
+        return proc, int(worker_pid_path.read_text(encoding="utf-8").strip())
+
+    @unittest.skipUnless(hasattr(signal, "SIGHUP"), "SIGHUP is POSIX-only")
+    def test_sighup_from_a_dying_parent_session_finishes_state_instead_of_leaving_a_ghost(self) -> None:
+        # The driving agent session dies, the shell HUPs the group. Before this,
+        # Ringer died mid-flush: run stuck "live" forever, no verdicts recorded.
+        proc, worker_pid = self._start_sleeping_run("sighup")
+        try:
+            proc.send_signal(signal.SIGHUP)
+            stdout, _ = proc.communicate(timeout=10)
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+                stdout, _ = proc.communicate(timeout=10)
+
+        self.assertEqual(proc.returncode, 130, stdout)
+        self.assertFalse(self.pid_is_alive(worker_pid), stdout)
+        state = self.read_final_state()
+        self.assertTrue(state["finished"])
+        self.assertEqual(state["state"], "finished")
+        self.assertEqual(state["tasks"][0]["status"], "fail")
+
+    @unittest.skipUnless(hasattr(signal, "SIGHUP"), "SIGHUP is POSIX-only")
+    def test_sighup_under_nohup_is_still_ignored(self) -> None:
+        # `nohup ringer.py run` means "survive hangups". Installing a handler
+        # over an inherited SIG_IGN would turn nohup into a shutdown.
+        proc, worker_pid = self._start_sleeping_run("nohup", ignore_hup=True)
+        try:
+            proc.send_signal(signal.SIGHUP)
+            time.sleep(1.0)
+            self.assertIsNone(proc.poll(), "a nohup'd run was shut down by SIGHUP")
+            self.assertTrue(self.pid_is_alive(worker_pid))
+            proc.send_signal(signal.SIGTERM)
+            proc.communicate(timeout=10)
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+                proc.communicate(timeout=10)
+
     def test_second_signal_during_shutdown_does_not_cancel_cleanup(self) -> None:
         manifest = self.write_manifest(
             "resignal",

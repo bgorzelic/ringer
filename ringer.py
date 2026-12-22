@@ -10919,7 +10919,20 @@ async def run_manifest(
         shutdown_started = True
         task.cancel()
 
-    for sig in (signal.SIGINT, signal.SIGTERM):
+    # SIGHUP is in the set because a run's parent is often an interactive
+    # agent session: when that session dies (network drop, app crash, closed
+    # terminal), the shell HUPs the group. Unhandled, the orchestrator died
+    # mid-flush and left a ghost — state live/unfinished forever, workers
+    # killed with no ERROR verdicts recorded (observed 2026-07-31, when a
+    # network interruption took down the session driving a 3-lane review).
+    # An INHERITED ignore is respected: `nohup ./ringer.py run` means
+    # "survive hangups", and installing a handler over SIG_IGN would turn
+    # nohup into a graceful shutdown — the opposite of what it promises.
+    shutdown_signals = [signal.SIGINT, signal.SIGTERM]
+    hup = getattr(signal, "SIGHUP", None)  # absent on Windows
+    if hup is not None and signal.getsignal(hup) is not signal.SIG_IGN:
+        shutdown_signals.append(hup)
+    for sig in shutdown_signals:
         with contextlib.suppress(NotImplementedError, RuntimeError):
             loop.add_signal_handler(sig, request_shutdown)
             registered_signals.append(sig)
