@@ -404,6 +404,7 @@ Every community PR that lands in main is credited here — that's a project rule
 - [@gitJacob1980](https://github.com/gitJacob1980) (Jacob Timmons) — per-task `check_timeout_s`, so heavy acceptance checks are no longer killed at a fixed 60s
 - [@zhaolyu](https://github.com/zhaolyu) — reset the taskdir on non-worktree runs so a re-run can't pass on an earlier run's output
 - [@usjoh](https://github.com/usjoh) — a run whose driving session dies shuts down cleanly on SIGHUP instead of leaving a ghost, while `nohup` still means survive hangups
+- [@thebytorsnowdog](https://github.com/thebytorsnowdog) (Snowy) — the Gemini worker adapter over the Antigravity CLI, subscription-only and permission-gated
 - [@Fiddlehead-MB](https://github.com/Fiddlehead-MB) (Melinda Byerley) — exact-byte demo checks, explicit newline instructions, and regression coverage (#101)
 - [@oceanonline](https://github.com/oceanonline) — portable `python3` in template checks + lint quickstart path fix (#24)
 - [@davekopecek](https://github.com/davekopecek) (Dave Kopecek) — committed the design-reference fixture so the design-token guard runs on every machine (#30)
