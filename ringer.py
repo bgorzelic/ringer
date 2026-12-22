@@ -53,6 +53,9 @@ CONFIG_FILE_NAME = "config.toml"
 DEFAULT_ENGINE_NAME = "codex"
 DEFAULT_TIMEOUT_S = 900
 CHECK_TIMEOUT_S = 60
+# Written into every non-worktree taskdir Ringer creates. The pre-run reset only
+# clears a directory carrying it, so Ringer never deletes files it did not make.
+TASKDIR_MARKER = ".ringer-taskdir"
 DEFAULT_DASHBOARD_PORT_BASE = 8787
 DEFAULT_HUD_PORT = 8700
 DEFAULT_CATALOG_SOURCE = "https://openrouter.ai/api/v1/models"
@@ -9214,7 +9217,61 @@ class RingerRunner:
                 append_text(runtime.log_path, f"[ringer.py] git worktree add failed:\n{message}\n")
                 return False, message.strip() or "git worktree add failed"
             return True, None
+        # Non-worktree mode reuses workdir/<key> across runs. Worktree mode
+        # deletes each task's worktree on pass, so its re-runs are always
+        # verified against a fresh checkout; plain mode kept the old taskdir,
+        # which let a leftover artifact from a previous run satisfy the check
+        # (and expect_files) and produce a false PASS with the worker doing
+        # nothing. Reset the taskdir first so verification only ever sees this
+        # run's output. A sibling taskdir nested inside this one (overlapping
+        # keys) is preserved so a concurrent task's work is never destroyed.
+        # Refuse rather than run if the reset fails — never verify stale state.
+        #
+        # The reset deletes files, so it only ever touches a directory Ringer
+        # itself created and marked. The workdir is whatever the manifest says,
+        # and a key of "." resolves to the workdir itself; without this guard a
+        # manifest pointed at a real project would have that project's files
+        # deleted before the worker ran. An unmarked non-empty taskdir is
+        # refused, not cleared: fail closed on both axes -- no false PASS from
+        # stale output, no data loss from a guessed-at directory.
+        if taskdir == self.manifest.workdir.resolve():
+            return False, (
+                f"task {runtime.task.key!r} resolves to the workdir itself ({taskdir}); "
+                f"give it its own key so Ringer never clears the whole workdir"
+            )
+        if taskdir.exists() and not (taskdir / TASKDIR_MARKER).is_file() and any(taskdir.iterdir()):
+            return False, (
+                f"taskdir {taskdir} already has files Ringer did not create, so Ringer "
+                f"will not clear it -- clearing is how a re-run is kept from passing on "
+                f"an earlier run's output. If it is a leftover Ringer scratch dir, delete "
+                f"it and re-run; otherwise point the manifest's workdir somewhere Ringer owns."
+            )
+        if taskdir.exists():
+            protected = {rt.taskdir for rt in self.runtimes if rt is not runtime}
+            try:
+                for entry in taskdir.iterdir():
+                    if entry.name == TASKDIR_MARKER:
+                        continue
+                    resolved = entry.resolve()
+                    if resolved in protected or any(
+                        resolved in candidate.parents for candidate in protected
+                    ):
+                        continue
+                    if entry.is_dir() and not entry.is_symlink():
+                        shutil.rmtree(entry)
+                    else:
+                        entry.unlink()
+            except OSError as exc:
+                return False, (
+                    f"could not reset existing taskdir {taskdir}: {exc} — "
+                    f"remove it manually and re-run"
+                )
         taskdir.mkdir(parents=True, exist_ok=True)
+        (taskdir / TASKDIR_MARKER).write_text(
+            "Created by Ringer. Ringer clears this directory before each run so a re-run\n"
+            "is never judged on an earlier run's output. Do not keep anything here.\n",
+            encoding="utf-8",
+        )
         return True, None
 
     async def _cleanup_worktree_on_pass(self, runtime: TaskRuntime) -> None:

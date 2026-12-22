@@ -402,6 +402,7 @@ Every community PR that lands in main is credited here — that's a project rule
 - [@bgorzelic](https://github.com/bgorzelic) (Brian Gorzelic) — stopped the test suite from writing its fixtures into the live scoreboard database (#141)
 - Joshua Pierce — the license notice carries the company's legal name
 - [@gitJacob1980](https://github.com/gitJacob1980) (Jacob Timmons) — per-task `check_timeout_s`, so heavy acceptance checks are no longer killed at a fixed 60s
+- [@zhaolyu](https://github.com/zhaolyu) — reset the taskdir on non-worktree runs so a re-run can't pass on an earlier run's output
 - [@Fiddlehead-MB](https://github.com/Fiddlehead-MB) (Melinda Byerley) — exact-byte demo checks, explicit newline instructions, and regression coverage (#101)
 - [@oceanonline](https://github.com/oceanonline) — portable `python3` in template checks + lint quickstart path fix (#24)
 - [@davekopecek](https://github.com/davekopecek) (Dave Kopecek) — committed the design-reference fixture so the design-token guard runs on every machine (#30)
