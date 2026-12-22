@@ -106,6 +106,7 @@ Each task gets its own directory, its own worker, its own log, and its own verdi
 | `model` | Which model a harness engine runs for this task — fills the engine's `{model}` placeholder (e.g. `"openrouter/moonshotai/kimi-k2.7"`); empty uses the engine's `model_default` |
 | `task_type` | Optional free-form string naming the kind of work this task is, so the model-performance log can slice pass rates by task shape rather than only by model. Suggested vocabulary: `code-feature`, `code-fix`, `code-review`, `test-hardening`, `docs`, `research`, `persona-review`, `copywriting`, `site-build`, `motion-design`, `image-gen`, `data-pipeline`, `format-conversion`, `probe`, `bakeoff`. Empty is allowed; the log just reports it under `(none)`. |
 | `timeout_s` | Per-task kill timer (default 900) |
+| `check_timeout_s` | Per-task check kill timer in seconds (default 60); raise it for checks that build or regenerate fixtures |
 | `max_attempts` | How many times this task may run (default 2 — one try plus one retry with the check's failure output injected). Set `1` for a hard no-retry lane |
 | `redact_spec` | Replace this task's spec with `[redacted request packet]` in the run state, the logged command line, and the eval row, for specs carrying sensitive material. Redacts Ringer's own records only — captured worker output is never rewritten (invariant), so a worker that echoes its request still puts that text in `worker.log` |
 | `engine_args` | Extra CLI flags for this task's worker, spliced in at the engine's `{engine_args}` placeholder — e.g. `["-c", "model_reasoning_effort=low"]` so the orchestrator picks reasoning depth per task |
@@ -400,6 +401,7 @@ Every community PR that lands in main is credited here — that's a project rule
 - [@dudarenok-maker](https://github.com/dudarenok-maker) — the model-identity registry corrections taken wholesale, current model-id registrations, real-registry test coverage, and the fix that stops scoring runs whose worker never started (#141 carries the ports)
 - [@bgorzelic](https://github.com/bgorzelic) (Brian Gorzelic) — stopped the test suite from writing its fixtures into the live scoreboard database (#141)
 - Joshua Pierce — the license notice carries the company's legal name
+- [@gitJacob1980](https://github.com/gitJacob1980) (Jacob Timmons) — per-task `check_timeout_s`, so heavy acceptance checks are no longer killed at a fixed 60s
 - [@Fiddlehead-MB](https://github.com/Fiddlehead-MB) (Melinda Byerley) — exact-byte demo checks, explicit newline instructions, and regression coverage (#101)
 - [@oceanonline](https://github.com/oceanonline) — portable `python3` in template checks + lint quickstart path fix (#24)
 - [@davekopecek](https://github.com/davekopecek) (Dave Kopecek) — committed the design-reference fixture so the design-token guard runs on every machine (#30)
